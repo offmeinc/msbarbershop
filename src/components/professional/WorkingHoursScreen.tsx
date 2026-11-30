@@ -82,6 +82,8 @@ const DAY_LABELS: Record<number, { short: string; full: string }> = {
 export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = false }: WorkingHoursScreenProps) {
   const [barbers, setBarbers] = useState<any[]>([]);
   const [rules, setRules] = useState<WorkingHourRule[]>([]);
+  const [appointments, setAppointments] = useState<any[]>([]);
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"special" | "weekly">("special");
 
@@ -146,9 +148,22 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
       }
     );
 
+    const qApps = query(collection(firestore, "appointments"));
+    const unsubApps = onSnapshot(
+      qApps,
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+        setAppointments(list);
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.LIST, "appointments");
+      }
+    );
+
     return () => {
       unsubUsers();
       unsubRules();
+      unsubApps();
     };
   }, []);
 
@@ -1003,25 +1018,56 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
                 const monthDay = format(day, "MM-dd");
                 const isChristmas = monthDay === "12-25";
                 const isNewYear = monthDay === "01-01" || monthDay === "12-31";
+                const isSelectedCalDay = selectedCalendarDate === dateStr;
+
+                const getAppDateStr = (appDate: any) => {
+                  if (!appDate) return "";
+                  if (typeof appDate === "string") return appDate.split("T")[0];
+                  if (appDate.toDate && typeof appDate.toDate === "function") {
+                    return format(appDate.toDate(), "yyyy-MM-dd");
+                  }
+                  if (appDate instanceof Date) {
+                    return format(appDate, "yyyy-MM-dd");
+                  }
+                  return String(appDate);
+                };
+
+                const dayApps = appointments.filter((app) => {
+                  if (app.status === "cancelled") return false;
+                  const appDateStr = getAppDateStr(app.date);
+                  if (appDateStr !== dateStr) return false;
+                  if (selectedBarberId && app.barberId && app.barberId !== selectedBarberId) return false;
+                  return true;
+                });
 
                 return (
-                  <div
+                  <button
                     key={dateStr}
-                    className={`min-h-[54px] rounded-2xl border p-2 flex flex-col items-center justify-between text-center transition-all ${
-                      !eff.isOpen
-                        ? "bg-red-950/20 border-red-500/20 text-neutral-500"
-                        : eff.isExtended
-                          ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200"
-                          : "bg-neutral-900/70 border-white/10 text-neutral-300"
+                    type="button"
+                    onClick={() => {
+                      triggerLightHaptic();
+                      setSelectedCalendarDate(isSelectedCalDay ? null : dateStr);
+                    }}
+                    className={`min-h-[64px] rounded-2xl border p-2 flex flex-col items-center justify-between text-center transition-all cursor-pointer relative overflow-hidden ${
+                      isSelectedCalDay
+                        ? "bg-amber-500 border-amber-300 text-black shadow-lg shadow-amber-500/30 ring-2 ring-amber-400"
+                        : !eff.isOpen
+                          ? "bg-red-950/20 border-red-500/20 text-neutral-400 hover:bg-red-950/30"
+                          : dayApps.length > 0
+                            ? "bg-amber-500/10 border-amber-500/30 text-white hover:border-amber-500/50"
+                            : eff.isExtended
+                              ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/25"
+                              : "bg-neutral-900/70 border-white/10 text-neutral-300 hover:bg-neutral-800/80"
                     }`}
                   >
                     <div className="flex items-center justify-between w-full text-[8.5px] font-black">
-                      <span>{format(day, "d")}</span>
+                      <span className={isSelectedCalDay ? "text-black font-extrabold" : ""}>{format(day, "d")}</span>
                       {isChristmas ? <span className="text-[9px]">🎄</span> : isNewYear ? <span className="text-[9px]">✨</span> : null}
                     </div>
+
                     <div className="my-auto">
                       {eff.isOpen ? (
-                        <span className="text-[8px] font-bold tracking-tight text-white block leading-none">
+                        <span className={`text-[8px] font-bold tracking-tight block leading-none ${isSelectedCalDay ? "text-black" : "text-white"}`}>
                           {eff.startTime.slice(0, 5)}–{eff.endTime.slice(0, 5)}
                         </span>
                       ) : (
@@ -1030,15 +1076,102 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
                         </span>
                       )}
                     </div>
-                    {eff.isExtended && eff.isOpen && (
-                      <span className="text-[6.5px] font-black uppercase bg-emerald-500/25 text-emerald-300 px-1 rounded leading-none">
-                        Estendido
-                      </span>
-                    )}
-                  </div>
+
+                    <div className="flex flex-col items-center gap-0.5 w-full">
+                      {dayApps.length > 0 && (
+                        <span className={`text-[6.5px] font-black uppercase px-1 rounded-full leading-none truncate w-full ${
+                          isSelectedCalDay ? "bg-black text-amber-400" : "bg-amber-500 text-black font-extrabold"
+                        }`}>
+                          {dayApps.length} {dayApps.length === 1 ? "agend." : "agend."}
+                        </span>
+                      )}
+                      {eff.isExtended && eff.isOpen && !dayApps.length && (
+                        <span className={`text-[6.5px] font-black uppercase px-1 rounded leading-none ${
+                          isSelectedCalDay ? "bg-black/20 text-black" : "bg-emerald-500/25 text-emerald-300"
+                        }`}>
+                          Estendido
+                        </span>
+                      )}
+                    </div>
+                  </button>
                 );
               })}
             </div>
+
+            {/* Selected Day Appointments Inspection Drawer */}
+            {selectedCalendarDate && (
+              <div className="pt-4 border-t border-white/10 space-y-3 animate-in fade-in duration-200">
+                <div className="flex items-center justify-between">
+                  <h5 className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                    <span>📅</span> Agendamentos em {format(parseISO(selectedCalendarDate), "dd/MM/yyyy (EEEE)", { locale: ptBR })}
+                  </h5>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCalendarDate(null)}
+                    className="text-[9px] font-bold text-neutral-400 hover:text-white uppercase tracking-wider"
+                  >
+                    ✕ Fechar
+                  </button>
+                </div>
+
+                {(() => {
+                  const getAppDateStr = (appDate: any) => {
+                    if (!appDate) return "";
+                    if (typeof appDate === "string") return appDate.split("T")[0];
+                    if (appDate.toDate && typeof appDate.toDate === "function") {
+                      return format(appDate.toDate(), "yyyy-MM-dd");
+                    }
+                    if (appDate instanceof Date) {
+                      return format(appDate, "yyyy-MM-dd");
+                    }
+                    return String(appDate);
+                  };
+
+                  const list = appointments.filter((app) => {
+                    if (app.status === "cancelled") return false;
+                    const appDateStr = getAppDateStr(app.date);
+                    if (appDateStr !== selectedCalendarDate) return false;
+                    if (selectedBarberId && app.barberId && app.barberId !== selectedBarberId) return false;
+                    return true;
+                  });
+
+                  if (list.length === 0) {
+                    return (
+                      <div className="p-4 rounded-2xl bg-black/40 border border-white/5 text-center text-neutral-400 text-xs font-bold">
+                        Nenhum agendamento para este dia até o momento.
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="space-y-2 max-h-60 overflow-y-auto no-scrollbar pr-1">
+                      {list.map((app) => (
+                        <div key={app.id} className="p-3.5 rounded-2xl bg-black/60 border border-amber-500/20 flex items-center justify-between gap-3 text-left">
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-black text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-lg">
+                                {app.time}
+                              </span>
+                              <span className="text-xs font-bold text-white uppercase truncate">
+                                {app.clientName || "Cliente"}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-neutral-400 font-medium truncate">
+                              {app.serviceName || "Corte"} {app.totalPrice ? `• R$ ${Number(app.totalPrice).toFixed(2)}` : ""}
+                            </p>
+                          </div>
+                          <span className={`text-[9px] font-black uppercase px-2 py-1 rounded-xl shrink-0 ${
+                            app.status === "confirmed" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" : "bg-neutral-800 text-neutral-300"
+                          }`}>
+                            {app.status === "confirmed" ? "Confirmado" : app.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
           </div>
 
           {/* List of Active Special Overrides */}
