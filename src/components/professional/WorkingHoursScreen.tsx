@@ -18,7 +18,11 @@ import {
   addDays,
   nextSunday,
   isAfter,
-  startOfDay
+  startOfDay,
+  startOfMonth,
+  endOfMonth,
+  getDay,
+  isSameDay
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
@@ -45,7 +49,8 @@ import {
   getDefaultHoursForDay,
   timeToMinutes,
   shiftTimeString,
-  isExtendedHours
+  isExtendedHours,
+  getEffectiveHoursForBarberDate
 } from "../../lib/workingHours";
 import { triggerLightHaptic, triggerSuccessHaptic } from "../../lib/haptics";
 
@@ -963,6 +968,78 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
               )}
             </button>
           </form>
+
+          {/* December End-of-Year Calendar Visualizer */}
+          <div className="liquid-glass p-6 rounded-[2.25rem] space-y-4 border border-amber-500/20 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-white/5 pb-3">
+              <div>
+                <h4 className="text-xs font-black uppercase text-white tracking-wider flex items-center gap-2">
+                  <span>🎄✨</span> Visualização da Agenda de Fim de Ano ({activeBarber?.name?.split(" ")[0] || "Profissional"})
+                </h4>
+                <p className="text-[9px] text-neutral-400 font-extrabold uppercase tracking-widest mt-0.5">
+                  Dezembro — Horários e feriados (Natal e Ano Novo) visíveis para clientes
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-7 gap-1.5 text-center">
+              {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((wd) => (
+                <span key={wd} className="text-[9px] font-black uppercase tracking-widest text-neutral-500 py-1">
+                  {wd}
+                </span>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1.5">
+              {Array.from({ length: getDay(startOfMonth(new Date(new Date().getFullYear(), 11, 1))) }).map((_, idx) => (
+                <div key={`empty-dec-${idx}`} className="min-h-[52px]" />
+              ))}
+              {eachDayOfInterval({
+                start: startOfMonth(new Date(new Date().getFullYear(), 11, 1)),
+                end: endOfMonth(new Date(new Date().getFullYear(), 11, 1)),
+              }).map((day) => {
+                const eff = getEffectiveHoursForBarberDate(rules, selectedBarberId, day);
+                const dateStr = format(day, "yyyy-MM-dd");
+                const monthDay = format(day, "MM-dd");
+                const isChristmas = monthDay === "12-25";
+                const isNewYear = monthDay === "01-01" || monthDay === "12-31";
+
+                return (
+                  <div
+                    key={dateStr}
+                    className={`min-h-[54px] rounded-2xl border p-2 flex flex-col items-center justify-between text-center transition-all ${
+                      !eff.isOpen
+                        ? "bg-red-950/20 border-red-500/20 text-neutral-500"
+                        : eff.isExtended
+                          ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200"
+                          : "bg-neutral-900/70 border-white/10 text-neutral-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between w-full text-[8.5px] font-black">
+                      <span>{format(day, "d")}</span>
+                      {isChristmas ? <span className="text-[9px]">🎄</span> : isNewYear ? <span className="text-[9px]">✨</span> : null}
+                    </div>
+                    <div className="my-auto">
+                      {eff.isOpen ? (
+                        <span className="text-[8px] font-bold tracking-tight text-white block leading-none">
+                          {eff.startTime.slice(0, 5)}–{eff.endTime.slice(0, 5)}
+                        </span>
+                      ) : (
+                        <span className="text-[7.5px] font-black uppercase tracking-tighter text-red-400 block leading-none">
+                          Fechado
+                        </span>
+                      )}
+                    </div>
+                    {eff.isExtended && eff.isOpen && (
+                      <span className="text-[6.5px] font-black uppercase bg-emerald-500/25 text-emerald-300 px-1 rounded leading-none">
+                        Estendido
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
 
           {/* List of Active Special Overrides */}
           <div className="liquid-glass p-6 rounded-[2.25rem] space-y-4">
