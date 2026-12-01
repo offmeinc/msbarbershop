@@ -976,7 +976,6 @@ interface BookingScreenProps {
   initialServiceId?: string;
   initialBarberId?: string;
   initialStyle?: { title: string, imageUrl: string } | null;
-  blackFridayOnly?: boolean;
 }
 
 export function BookingScreen({
@@ -989,7 +988,6 @@ export function BookingScreen({
   initialServiceId,
   initialBarberId,
   initialStyle,
-  blackFridayOnly = false,
 }: BookingScreenProps) {
   const [step, setStep] = useState(
     editAppointment ? 3 : initialServiceId && initialBarberId ? 3 : initialServiceId ? 2 : 1,
@@ -1006,33 +1004,41 @@ export function BookingScreen({
 
   const categories = useMemo(() => {
     const raw = services
-      .filter(s => {
+      .filter((s) => {
         if (s.active === false) return false;
-        if (blackFridayOnly) {
-          const nameLower = (s.name || "").toLowerCase();
-          return nameLower.includes("platinado") || nameLower.includes("luzes");
+        const nameLower = (s.name || "").toLowerCase();
+        const descLower = (s.description || "").toLowerCase();
+        if (
+          nameLower.includes("platinado com o corte") ||
+          nameLower.includes("luzes com o corte") ||
+          descLower.includes("black friday")
+        ) {
+          return false;
         }
         return true;
       })
       .map((s) => s.category || "Corte & Barba");
     return ["todos", ...Array.from(new Set(raw))];
-  }, [services, blackFridayOnly]);
+  }, [services]);
 
   const filteredServicesList = useMemo(() => {
     return services.filter((s) => {
       if (s.active === false) return false;
       const nameLower = (s.name || "").toLowerCase();
-      if (blackFridayOnly) {
-        if (!nameLower.includes("platinado") && !nameLower.includes("luzes")) {
-          return false;
-        }
+      const descLower = (s.description || "").toLowerCase();
+      if (
+        nameLower.includes("platinado com o corte") ||
+        nameLower.includes("luzes com o corte") ||
+        descLower.includes("black friday")
+      ) {
+        return false;
       }
       const matchesSearch = s.name.toLowerCase().includes(serviceSearchQuery.toLowerCase());
       const serviceCat = s.category || "Corte & Barba";
       const matchesCategory = selectedCategory === "todos" || serviceCat === selectedCategory;
       return matchesSearch && matchesCategory;
     });
-  }, [services, serviceSearchQuery, selectedCategory, blackFridayOnly]);
+  }, [services, serviceSearchQuery, selectedCategory]);
   const [selectedBarber, setSelectedBarber] = useState<string | null>(
     editAppointment?.barberId || initialBarberId || null,
   );
