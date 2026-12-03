@@ -276,11 +276,14 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
       setSpecialEndTime("18:00");
       setSpecialNote("Domingo Especial Aberto");
     } else if (preset === "vacation") {
-      const datesArr = Array.from({ length: 7 }, (_, i) => format(addDays(now, i), "yyyy-MM-dd"));
+      const year = now.getMonth() === 11 && now.getDate() > 18 ? currentYear + 1 : currentYear;
+      const startD = new Date(year, 11, 9);
+      const endD = new Date(year, 11, 18);
+      const datesArr = eachDayOfInterval({ start: startD, end: endD }).map((d) => format(d, "yyyy-MM-dd"));
       setRangeMode("multi");
       setSelectedDates(datesArr);
       setSpecialIsOpen(false);
-      setSpecialNote("Férias / Ausente");
+      setSpecialNote("Férias / Ausente (09 a 18/12)");
     }
   };
 
