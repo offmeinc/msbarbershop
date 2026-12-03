@@ -94,7 +94,8 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
 
   // Special / End-of-Year Dates Form State
   const todayStr = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
-  const [rangeMode, setRangeMode] = useState<"range" | "single">("range");
+  const [rangeMode, setRangeMode] = useState<"range" | "single" | "multi">("multi");
+  const [selectedDates, setSelectedDates] = useState<string[]>(() => [format(new Date(), "yyyy-MM-dd")]);
   const [startDate, setStartDate] = useState<string>(() => {
     const now = new Date();
     const dec15 = new Date(now.getFullYear(), 11, 15);
@@ -231,7 +232,7 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
       .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   }, [rules, selectedBarberId]);
 
-  const applySeasonalPreset = (preset: "christmas" | "newyear" | "yearend" | "sunday") => {
+  const applySeasonalPreset = (preset: "christmas" | "newyear" | "yearend" | "sunday" | "vacation") => {
     triggerLightHaptic();
     const now = new Date();
     const currentYear = now.getFullYear();
@@ -274,6 +275,12 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
       setSpecialStartTime("09:00");
       setSpecialEndTime("18:00");
       setSpecialNote("Domingo Especial Aberto");
+    } else if (preset === "vacation") {
+      const datesArr = Array.from({ length: 7 }, (_, i) => format(addDays(now, i), "yyyy-MM-dd"));
+      setRangeMode("multi");
+      setSelectedDates(datesArr);
+      setSpecialIsOpen(false);
+      setSpecialNote("Férias / Ausente");
     }
   };
 
@@ -283,14 +290,30 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
       toast.error("Selecione um profissional.");
       return;
     }
-    if (!startDate) {
-      toast.error("Selecione a data inicial.");
-      return;
+    let days: Date[] = [];
+    if (rangeMode === "multi") {
+      if (selectedDates.length === 0) {
+        toast.error("Selecione pelo menos um dia para bloqueio.");
+        return;
+      }
+      days = selectedDates.map((dStr) => parseISO(dStr));
+    } else {
+      if (!startDate) {
+        toast.error("Selecione a data inicial.");
+        return;
+      }
+      const effectiveEnd = rangeMode === "single" ? startDate : (endDate || startDate);
+      if (effectiveEnd < startDate) {
+        toast.error("A data final precisa ser igual ou posterior à data inicial.");
+        return;
+      }
+      const startD = parseISO(startDate);
+      const endD = parseISO(effectiveEnd);
+      days = eachDayOfInterval({ start: startD, end: endD });
     }
 
-    const effectiveEnd = rangeMode === "single" ? startDate : (endDate || startDate);
-    if (effectiveEnd < startDate) {
-      toast.error("A data final precisa ser igual ou posterior à data inicial.");
+    if (days.length > 90) {
+      toast.error("Selecione no máximo 90 dias por vez.");
       return;
     }
 
@@ -303,15 +326,6 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
         toast.error("O horário de fechamento deve ser após o horário de abertura.");
         return;
       }
-    }
-
-    const startD = parseISO(startDate);
-    const endD = parseISO(effectiveEnd);
-    const days = eachDayOfInterval({ start: startD, end: endD });
-
-    if (days.length > 62) {
-      toast.error("Selecione um período de no máximo 62 dias por vez.");
-      return;
     }
 
     const targetBarberIds =
@@ -358,7 +372,7 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
       triggerSuccessHaptic();
       toast.success(
         days.length === 1
-          ? `Horário especial salvo para ${format(startD, "dd/MM")}!`
+          ? `Horário especial salvo para ${format(days[0], "dd/MM")}!`
           : `Horário estendido salvo para ${days.length} dias (${targetBarberIds.length > 1 ? "toda a equipe" : activeBarber?.name?.split(" ")[0] || "profissional"})!`
       );
     } catch (err) {
@@ -651,7 +665,15 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
                 Toque para preencher
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <button
+                type="button"
+                onClick={() => applySeasonalPreset("vacation")}
+                className="p-3 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-left transition-all cursor-pointer active:scale-95"
+              >
+                <span className="text-xs font-black text-amber-400 block">🌴 Férias</span>
+                <span className="text-[9px] text-neutral-300 font-bold block mt-0.5">Bloquear período</span>
+              </button>
               <button
                 type="button"
                 onClick={() => applySeasonalPreset("christmas")}
@@ -700,11 +722,20 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
                 </p>
               </div>
 
-              <div className="bg-black/40 p-1 rounded-xl flex items-center gap-1 border border-white/5">
+              <div className="bg-black/40 p-1 rounded-xl flex items-center gap-1 border border-white/5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setRangeMode("multi")}
+                  className={`px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                    rangeMode === "multi" ? "bg-amber-500 text-black" : "text-neutral-400 hover:text-white"
+                  }`}
+                >
+                  Múltiplos Dias
+                </button>
                 <button
                   type="button"
                   onClick={() => setRangeMode("range")}
-                  className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${
                     rangeMode === "range" ? "bg-amber-500 text-black" : "text-neutral-400 hover:text-white"
                   }`}
                 >
@@ -713,7 +744,7 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
                 <button
                   type="button"
                   onClick={() => setRangeMode("single")}
-                  className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${
                     rangeMode === "single" ? "bg-amber-500 text-black" : "text-neutral-400 hover:text-white"
                   }`}
                 >
@@ -722,40 +753,104 @@ export function WorkingHoursScreen({ user, role = "barber", onBack, embedded = f
               </div>
             </div>
 
-            {/* Date Pickers */}
-            <div className={`grid gap-3 ${rangeMode === "range" ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
-              <div>
-                <label className="block text-[9px] font-black uppercase tracking-widest text-neutral-400 mb-1.5 pl-1">
-                  {rangeMode === "range" ? "Data Inicial" : "Selecione a Data"}
-                </label>
-                <input
-                  type="date"
-                  min={todayStr}
-                  value={startDate}
-                  onChange={(e) => {
-                    setStartDate(e.target.value);
-                    if (endDate < e.target.value) setEndDate(e.target.value);
-                  }}
-                  className="w-full bg-black/60 border border-white/10 focus:border-amber-500 rounded-2xl p-3.5 text-sm font-bold text-white outline-none transition-colors"
-                  required
-                />
+            {/* Date Pickers / Multi-day selector */}
+            {rangeMode === "multi" ? (
+              <div className="space-y-3 p-4 rounded-2xl bg-black/40 border border-white/5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[9px] font-black uppercase tracking-widest text-neutral-400">
+                    Selecione os dias específicos para bloqueio:
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="date"
+                      min={todayStr}
+                      id="add-single-day-input"
+                      className="bg-neutral-900 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const input = document.getElementById("add-single-day-input") as HTMLInputElement;
+                        if (!input || !input.value) {
+                          toast.error("Escolha uma data.");
+                          return;
+                        }
+                        const val = input.value;
+                        if (selectedDates.includes(val)) {
+                          toast.error("Esta data já está selecionada.");
+                          return;
+                        }
+                        triggerLightHaptic();
+                        setSelectedDates((prev) => [...prev, val].sort());
+                        input.value = "";
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-amber-500 text-black font-black uppercase text-[10px] cursor-pointer hover:bg-amber-400"
+                    >
+                      + Adicionar Dia
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {selectedDates.length === 0 ? (
+                    <p className="text-xs text-neutral-500 italic py-2">Nenhum dia selecionado. Adicione datas acima ou use um atalho de férias.</p>
+                  ) : (
+                    selectedDates.map((dStr) => (
+                      <span
+                        key={dStr}
+                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-black"
+                      >
+                        <span>{format(parseISO(dStr), "dd/MM/yyyy (EEE)", { locale: ptBR })}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerLightHaptic();
+                            setSelectedDates((prev) => prev.filter((x) => x !== dStr));
+                          }}
+                          className="hover:text-red-400 text-neutral-400 font-bold ml-1 cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    ))
+                  )}
+                </div>
               </div>
-              {rangeMode === "range" && (
+            ) : (
+              <div className={`grid gap-3 ${rangeMode === "range" ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
                 <div>
                   <label className="block text-[9px] font-black uppercase tracking-widest text-neutral-400 mb-1.5 pl-1">
-                    Data Final
+                    {rangeMode === "range" ? "Data Inicial" : "Selecione a Data"}
                   </label>
                   <input
                     type="date"
-                    min={startDate || todayStr}
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
+                    min={todayStr}
+                    value={startDate}
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      if (endDate < e.target.value) setEndDate(e.target.value);
+                    }}
                     className="w-full bg-black/60 border border-white/10 focus:border-amber-500 rounded-2xl p-3.5 text-sm font-bold text-white outline-none transition-colors"
-                    required
+                    required={rangeMode !== "multi"}
                   />
                 </div>
-              )}
-            </div>
+                {rangeMode === "range" && (
+                  <div>
+                    <label className="block text-[9px] font-black uppercase tracking-widest text-neutral-400 mb-1.5 pl-1">
+                      Data Final
+                    </label>
+                    <input
+                      type="date"
+                      min={startDate || todayStr}
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className="w-full bg-black/60 border border-white/10 focus:border-amber-500 rounded-2xl p-3.5 text-sm font-bold text-white outline-none transition-colors"
+                      required={rangeMode === "range"}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Open / Closed Switch */}
             <div className="flex items-center justify-between p-4 rounded-2xl bg-black/40 border border-white/5">
