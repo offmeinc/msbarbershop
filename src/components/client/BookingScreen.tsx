@@ -2540,7 +2540,11 @@ export function BookingScreen({
                                 )}
                               </AnimatePresence>
                               <span className="text-xs sm:text-sm font-black italic">
-                                R${s.price}
+                                {(() => {
+                                  const nameL = (s.name || "").toLowerCase();
+                                  const isSpecial = nameL.includes("luzes") || nameL.includes("platinado");
+                                  return isSpecial ? `A partir de R$${s.price}` : `R$${s.price}`;
+                                })()}
                               </span>
                             </motion.div>
                           </div>
