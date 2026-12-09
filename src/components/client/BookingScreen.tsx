@@ -1048,9 +1048,10 @@ export function BookingScreen({
   const handleServiceSelect = (s: any) => {
     triggerLightHaptic();
     const serviceNameLower = (s.name || "").toLowerCase();
+    const isStaff = role === "barber" || role === "manager" || role === "developer";
     if (
-      serviceNameLower.includes("platinado") ||
-      serviceNameLower.includes("luzes")
+      !isStaff &&
+      (serviceNameLower.includes("platinado") || serviceNameLower.includes("luzes"))
     ) {
       const clientDisplayName = user?.displayName || user?.name || "Cliente";
       const waText = `Olá! Me chamo ${clientDisplayName} e gostaria de agendar o serviço de ${s.name} na ${BARBERSHOP_NAME}. Poderiam me atender?`;
