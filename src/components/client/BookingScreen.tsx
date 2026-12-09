@@ -1049,6 +1049,16 @@ export function BookingScreen({
     triggerLightHaptic();
     const serviceNameLower = (s.name || "").toLowerCase();
     if (
+      serviceNameLower.includes("platinado") ||
+      serviceNameLower.includes("luzes")
+    ) {
+      const clientDisplayName = user?.displayName || user?.name || "Cliente";
+      const waText = `Olá! Me chamo ${clientDisplayName} e gostaria de agendar o serviço de ${s.name} na ${BARBERSHOP_NAME}. Poderiam me atender?`;
+      window.open(`https://wa.me/${BARBERSHOP_PHONE}?text=${encodeURIComponent(waText)}`, "_blank");
+      return;
+    }
+
+    if (
       serviceNameLower.includes("corte") && serviceNameLower.includes("sobrancelha")
     ) {
       setPendingServiceSelection(s);
